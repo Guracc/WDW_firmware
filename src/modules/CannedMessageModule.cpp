@@ -9,6 +9,7 @@
 #include "MeshService.h"
 #include "MessageStore.h"
 #include "NodeDB.h"
+#include "WDWDefaults.h"
 #include "SPILock.h"
 #include "buzz.h"
 #include "detect/ScanI2C.h"
@@ -130,6 +131,10 @@ CannedMessageModule::CannedMessageModule()
     : SinglePortModule("canned", meshtastic_PortNum_TEXT_MESSAGE_APP), concurrency::OSThread("CannedMessage")
 {
     this->loadProtoForModule();
+    
+    // Apply WDW Defaults for Canned Messages if empty
+    WDWDefaults::applyCannedMessages(cannedMessageModuleConfig.messages, sizeof(cannedMessageModuleConfig.messages));
+    
     if ((this->splitConfiguredMessages() <= 0) && (cardkb_found.address == 0x00) && !INPUTBROKER_MATRIX_TYPE) {
         LOG_INFO("CannedMessageModule: No messages are configured. Module is disabled");
         this->runState = CANNED_MESSAGE_RUN_STATE_DISABLED;

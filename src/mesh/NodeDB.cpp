@@ -10,6 +10,7 @@
 #include "MeshRadio.h"
 #include "MeshService.h"
 #include "NodeDB.h"
+#include "WDWDefaults.h"
 #include "PacketHistory.h"
 #include "PowerFSM.h"
 #include "RTC.h"
@@ -976,6 +977,10 @@ void NodeDB::installRoleDefaults(meshtastic_Config_DeviceConfig_Role role)
         moduleConfig.telemetry.air_quality_interval = MAX_INTERVAL;
         moduleConfig.telemetry.health_update_interval = MAX_INTERVAL;
     }
+
+    // WDW Config Override
+    // Apply "Plug n Play" defaults for Wio Tracker L1
+    WDWDefaults::apply(config, moduleConfig, owner.short_name, owner.long_name, myNodeInfo.my_node_num);
 }
 
 void NodeDB::initModuleConfigIntervals()
