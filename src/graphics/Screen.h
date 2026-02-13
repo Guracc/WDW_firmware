@@ -707,29 +707,29 @@ class Screen : public concurrency::OSThread
     } framesetInfo;
 
     struct hiddenFrames {
-        bool textMessage = false;
-        bool waypoint = false;
-        bool wifi = false;
-        bool system = false;
-        bool home = false;
-        bool clock = false;
+        bool textMessage = false;  // KEEP - operator messaging
+        bool waypoint = true;
+        bool wifi = true;
+        bool system = true;
+        bool home = false;         // KEEP - battery & device info
+        bool clock = false;        // KEEP - time display
 #ifndef USE_EINK
-        bool nodelist_nodes = false;
-        bool nodelist_location = false;
+        bool nodelist_nodes = true;
+        bool nodelist_location = true;
 #endif
 #ifdef USE_EINK
-        bool nodelist_lastheard = false;
-        bool nodelist_hopsignal = false;
-        bool nodelist_distance = false;
+        bool nodelist_lastheard = true;
+        bool nodelist_hopsignal = true;
+        bool nodelist_distance = true;
 #endif
 #if HAS_GPS
 #ifdef USE_EINK
-        bool nodelist_bearings = false;
+        bool nodelist_bearings = true;
 #endif
-        bool gps = false;
+        bool gps = true;
 #endif
-        bool lora = false;
-        bool show_favorites = false;
+        bool lora = true;
+        bool show_favorites = true;
         bool chirpy = true;
     } hiddenFrames;
 
