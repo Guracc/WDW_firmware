@@ -11,6 +11,7 @@ void WDWDefaults::apply(meshtastic_LocalConfig &config, meshtastic_LocalModuleCo
     config.device.role = meshtastic_Config_DeviceConfig_Role_TAK_TRACKER;
     config.device.rebroadcast_mode = meshtastic_Config_DeviceConfig_RebroadcastMode_ALL;
     config.device.node_info_broadcast_secs = 7200; // 2 Hours
+    config.device.buzzer_mode = meshtastic_Config_DeviceConfig_BuzzerMode_DISABLED;
 
     // 2. Position Config
     config.position.gps_enabled = true;

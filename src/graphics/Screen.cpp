@@ -1759,7 +1759,9 @@ int Screen::handleInputEvent(const InputEvent *event)
                 showNextFrame();
             } else if ((event->inputEvent == INPUT_BROKER_UP || event->inputEvent == INPUT_BROKER_DOWN) &&
                        this->ui->getUiState()->currentFrame == framesetInfo.positions.home) {
+#ifndef DISABLE_SETTINGS_MENU
                 cannedMessageModule->LaunchWithDestination(NODENUM_BROADCAST);
+#endif
             } else if (event->inputEvent == INPUT_BROKER_SELECT) {
 #ifdef DISABLE_SETTINGS_MENU
                 // Minimal UI: only allow text message interaction
