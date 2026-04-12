@@ -28,4 +28,13 @@ public:
      * @param bufferSize Size of the buffer
      */
     static void applyCannedMessages(char* messagesBuffer, size_t bufferSize);
+
+    /**
+     * Check if a node should be auto-favourited based on its short name.
+     * Matches prefixes: "OC" (command), "RPT" (repeater).
+     *
+     * @param short_name The node's short name
+     * @return true if the node should be auto-favourited
+     */
+    static bool shouldAutoFavorite(const char* short_name);
 };

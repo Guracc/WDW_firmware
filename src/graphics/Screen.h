@@ -712,7 +712,7 @@ class Screen : public concurrency::OSThread
         bool wifi = true;
         bool system = true;
         bool home = false;         // KEEP - battery & device info
-        bool clock = false;        // KEEP - time display
+        bool clock = true;        // KEEP - time display
 #ifndef USE_EINK
         bool nodelist_nodes = true;
         bool nodelist_location = true;
@@ -726,7 +726,7 @@ class Screen : public concurrency::OSThread
 #ifdef USE_EINK
         bool nodelist_bearings = true;
 #endif
-        bool gps = true;
+        bool gps = false;
 #endif
         bool lora = true;
         bool show_favorites = true;

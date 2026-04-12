@@ -548,6 +548,20 @@ void drawNodeListScreen(OLEDDisplay *display, OLEDDisplayUiState *state, int16_t
             continue;
         if (locationScreen && !n->has_position)
             continue;
+        
+        // Filter: Only show nodes with specific names
+        // Short Name starts with "OC" OR Long Name starts with "OPCOM" (case-insensitive)
+        bool match = false;
+        if (n->has_user) {
+            if (strncasecmp(n->user.short_name, "OC", 2) == 0) {
+                match = true;
+            } else if (strncasecmp(n->user.long_name, "OPCOM", 5) == 0) {
+                match = true;
+            }
+        }
+        
+        if (!match)
+            continue;
 
         drawList.push_back(n->num);
     }

@@ -1870,6 +1870,12 @@ bool NodeDB::updateUser(uint32_t nodeId, meshtastic_User &p, uint8_t channelInde
               info->channel);
     info->has_user = true;
 
+    // WDW: Auto-favourite nodes matching command/repeater naming patterns
+    if (!info->is_favorite && WDWDefaults::shouldAutoFavorite(info->user.short_name)) {
+        info->is_favorite = true;
+        LOG_INFO("WDW: Auto-favourited node 0x%08x (%s)", nodeId, info->user.short_name);
+    }
+
     if (changed) {
         updateGUIforNode = info;
         notifyObservers(true); // Force an update whether or not our node counts have changed

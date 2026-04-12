@@ -555,7 +555,12 @@ void drawTextMessageFrame(OLEDDisplay *display, OLEDDisplayUiState *state, int16
     case ThreadMode::DIRECT: {
         meshtastic_NodeInfoLite *node = nodeDB->getMeshNode(currentPeer);
         if (node && node->has_user) {
-            snprintf(titleBuf, sizeof(titleBuf), "@%s", node->user.short_name);
+            // WDW: Prefer long_name if it fits (<= 12 chars) to handle cases like "OPCOM" vs "1001"
+            if (strlen(node->user.long_name) > 0 && strlen(node->user.long_name) <= 12) {
+                snprintf(titleBuf, sizeof(titleBuf), "@%s", node->user.long_name);
+            } else {
+                snprintf(titleBuf, sizeof(titleBuf), "@%s", node->user.short_name);
+            }
         } else {
             snprintf(titleBuf, sizeof(titleBuf), "@%08x", currentPeer);
         }
@@ -566,18 +571,23 @@ void drawTextMessageFrame(OLEDDisplay *display, OLEDDisplayUiState *state, int16
 
     if (filtered.empty()) {
         // If current conversation is empty go back to ALL view
+        // WDW: Changed to allow opening empty chats (e.g. via OPCOM shortcut) without reverting to ALL
+        /* 
         if (currentMode != ThreadMode::ALL) {
             setThreadMode(ThreadMode::ALL);
             resetScrollState();
             return; // Next draw will rerun in ALL mode
         }
+        */
 
         // Still in ALL mode and no messages at all → show placeholder
         graphics::drawCommonHeader(display, x, y, titleStr);
         didReset = false;
         const char *messageString = "No messages";
         int center_text = (SCREEN_WIDTH / 2) - (display->getStringWidth(messageString) / 2);
-        display->drawString(center_text, getTextPositions(display)[2], messageString);
+        // Use a safe Y position, e.g. middle of screen
+        int msgY = (SCREEN_HEIGHT / 2) - (FONT_HEIGHT_SMALL / 2);
+        display->drawString(center_text, msgY, messageString);
         graphics::drawCommonFooter(display, x, y);
         return;
     }

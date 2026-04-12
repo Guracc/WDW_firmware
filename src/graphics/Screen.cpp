@@ -1759,9 +1759,36 @@ int Screen::handleInputEvent(const InputEvent *event)
                 showNextFrame();
             } else if ((event->inputEvent == INPUT_BROKER_UP || event->inputEvent == INPUT_BROKER_DOWN) &&
                        this->ui->getUiState()->currentFrame == framesetInfo.positions.home) {
-#ifndef DISABLE_SETTINGS_MENU
-                cannedMessageModule->LaunchWithDestination(NODENUM_BROADCAST);
-#endif
+                
+                if (event->inputEvent == INPUT_BROKER_UP) {
+                    // Find Command Node (OC... or OPCOM...)
+                    NodeNum commandNode = 0;
+                    for (size_t i = 0; i < nodeDB->getNumMeshNodes(); i++) {
+                        auto *n = nodeDB->getMeshNodeByIndex(i);
+                        if (n && n->has_user) {
+                             if (strncasecmp(n->user.short_name, "OC", 2) == 0 || 
+                                 strncasecmp(n->user.long_name, "OPCOM", 5) == 0) {
+                                 commandNode = n->num;
+                                 break;
+                             }
+                        }
+                    }
+
+                    if (commandNode != 0) {
+                        // Open Chat with Command
+                        graphics::MessageRenderer::setThreadMode(graphics::MessageRenderer::ThreadMode::DIRECT, 0, commandNode);
+                        this->ui->switchToFrame(framesetInfo.positions.textMessage);
+                        lastScreenTransition = millis();
+                        setFastFramerate();
+                    } else {
+                         showSimpleBanner("Command Node Not Found", 2000);
+                    }
+                } else {
+                    // DOWN: Broadcast / Emergency
+                    if (cannedMessageModule) {
+                        cannedMessageModule->LaunchWithDestination(NODENUM_BROADCAST);
+                    }
+                }
             } else if (event->inputEvent == INPUT_BROKER_SELECT) {
 #ifdef DISABLE_SETTINGS_MENU
                 // Minimal UI: only allow text message interaction

@@ -57,9 +57,26 @@ void WDWDefaults::apply(meshtastic_LocalConfig &config, meshtastic_LocalModuleCo
 }
 
 void WDWDefaults::applyCannedMessages(char* messagesBuffer, size_t bufferSize) {
-    // Only apply if buffer is empty or default
-    if (strlen(messagesBuffer) == 0) {
+    // Only apply if buffer is empty or matches old default
+    const char* oldDefault = "Contact|Moving|Halt|Enemy Spotted|Objective Complete|Need Medics|Need Ammo|RTB";
+    // WDW: Removed forced EMERGENZA. Added [cot] example to defaults.
+    
+    if (strlen(messagesBuffer) == 0 || strcmp(messagesBuffer, oldDefault) == 0) {
         LOG_INFO("Applying WDW Default Canned Messages");
-        snprintf(messagesBuffer, bufferSize, "Contact|Moving|Halt|Enemy Spotted|Objective Complete|Need Medics|Need Ammo|RTB");
-    }
+        // We include a sample message with [cot] so the user knows it's available
+        snprintf(messagesBuffer, bufferSize, "Contact|Moving|Halt|Enemy Spotted|Objective Complete|Need Medics|Need Ammo|RTB|Need Evac at [cot]");
+    } 
+}
+
+bool WDWDefaults::shouldAutoFavorite(const char* short_name) {
+    if (!short_name || short_name[0] == '\0')
+        return false;
+
+    // Case-insensitive prefix match for command nodes ("OC") and repeaters ("RPT")
+    if (strncasecmp(short_name, "OC", 2) == 0)
+        return true;
+    if (strncasecmp(short_name, "RPT", 3) == 0)
+        return true;
+
+    return false;
 }

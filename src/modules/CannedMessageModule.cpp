@@ -228,6 +228,7 @@ int CannedMessageModule::splitConfiguredMessages()
 
     // Copy all message parts into the buffer
     strncpy(this->messageBuffer, canned_messages.c_str(), sizeof(this->messageBuffer));
+    this->messageBuffer[sizeof(this->messageBuffer) - 1] = '\0'; // Ensure null termination
 
     // Temporary array to allow for insertion
     const char *tempMessages[CANNED_MESSAGE_MODULE_MESSAGE_MAX_COUNT + 3] = {0};
@@ -1096,7 +1097,7 @@ void CannedMessageModule::sendText(NodeNum dest, ChannelIndex channel, const cha
         graphics::MessageRenderer::setThreadMode(graphics::MessageRenderer::ThreadMode::DIRECT, -1, sm.dest);
     }
 
-    playComboTune();
+    // playComboTune(); // WDW: Silence requested by user
 
     this->runState = CANNED_MESSAGE_RUN_STATE_SENDING_ACTIVE;
     this->payload = wantReplies ? 1 : 0;
@@ -1234,7 +1235,59 @@ int32_t CannedMessageModule::runOnce()
                 if (strcmp(this->messages[this->currentMessageIndex], "~") == 0) {
                     return INT32_MAX;
                 } else {
-                    sendText(this->dest, this->channel, this->messages[this->currentMessageIndex], true);
+                    const char* msgToSend = this->messages[this->currentMessageIndex];
+                    char finalMsg[240];
+                    strncpy(finalMsg, msgToSend, sizeof(finalMsg));
+                    finalMsg[sizeof(finalMsg)-1] = '\0';
+
+                    // Check for [cot] placeholder
+                    char* pos = strstr(finalMsg, "[cot]");
+                    bool locationRequested = (pos != NULL);
+
+                    if (locationRequested) {
+                        char coordStr[64];
+                        meshtastic_NodeInfoLite *localNode = nodeDB->getMeshNode(nodeDB->getNodeNum());
+                        
+                        // Force a position update if we have a fix (or even if we don't, to try)
+                        // Force a position update if we have a fix (or even if we don't, to try)
+                        if (service) {
+                             LOG_INFO("Forcing position update due to [cot] message");
+                             // broadcast our position with high priority
+                             // WDW: Fixed method name from sendPosition to trySendPosition
+                             service->trySendPosition(meshtastic_MeshPacket_Priority_RELIABLE);
+                        }
+
+                        if (localNode && localNode->has_position && localNode->position.latitude_i != 0 && localNode->position.longitude_i != 0) {
+                             // Use 1.0e-7 for multiplication (standard for meshtastic lat/lon integers)
+                             snprintf(coordStr, sizeof(coordStr), "%.5f, %.5f", 
+                                      localNode->position.latitude_i * 1.0e-7, 
+                                      localNode->position.longitude_i * 1.0e-7);
+                        } else {
+                             strncpy(coordStr, "No Fix", sizeof(coordStr));
+                        }
+                        
+                        // Perform replacement safely
+                        char temp[256]; // Slightly larger buffer for safety
+                        int prefixLen = pos - finalMsg;
+                        
+                        // 1. Copy prefix
+                        if (prefixLen >= (int)sizeof(temp)) prefixLen = sizeof(temp) - 1;
+                        strncpy(temp, finalMsg, prefixLen);
+                        temp[prefixLen] = '\0';
+                        
+                        // 2. Append coordinates
+                        strncat(temp, coordStr, sizeof(temp) - strlen(temp) - 1);
+                        
+                        // 3. Append suffix if any
+                        const char* suffix = pos + strlen("[cot]");
+                        strncat(temp, suffix, sizeof(temp) - strlen(temp) - 1);
+                        
+                        // 4. Copy back to finalMsg
+                        strncpy(finalMsg, temp, sizeof(finalMsg));
+                        finalMsg[sizeof(finalMsg)-1] = '\0'; 
+                    }
+
+                    sendText(this->dest, this->channel, finalMsg, true);
 
                     // Clean up state
                     this->currentMessageIndex = -1;

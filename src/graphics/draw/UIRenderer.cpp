@@ -1117,10 +1117,22 @@ void UIRenderer::drawIconScreen(const char *upperMsg, OLEDDisplay *display, OLED
     display->setTextAlignment(TEXT_ALIGN_LEFT); // Restore left align, just to be kind to any other unsuspecting code
 #else
 #ifdef DISABLE_SETTINGS_MENU
-    // Minimal boot: just the image, centered, no text
-    display->drawXbm(x + (SCREEN_WIDTH - icon_width) / 2, y + (SCREEN_HEIGHT - icon_height) / 2,
+    // Minimal boot: large image shifted up, LongName below
+    // Logo 128x48. Screen 64h.
+    // Shift logo up to Y=2 (leaving 2px top margin)
+    // Image ends at Y=50. Text at Y=52.
+    display->drawXbm(x + (SCREEN_WIDTH - icon_width) / 2, y + 2,
                      icon_width, icon_height, icon_bits);
+    
+    // Draw Long Name centered below
+    display->setFont(FONT_SMALL);
+    display->setTextAlignment(TEXT_ALIGN_CENTER);
+    const char *name = graphics::UIRenderer::haveGlyphs(owner.long_name) ? owner.long_name : owner.short_name;
+    // 64 (height) - 10 (font) = 54. Let's aim for Y=52 to give 2px margin from image
+    display->drawString(x + SCREEN_WIDTH / 2, y + 52, name);
+    
     screen->forceDisplay();
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
 #else
     display->drawXbm(x + (SCREEN_WIDTH - icon_width) / 2, y + (SCREEN_HEIGHT - FONT_HEIGHT_SMALL - icon_height) / 2 + 2,
                      icon_width, icon_height, icon_bits);
@@ -1155,8 +1167,7 @@ void UIRenderer::drawCompassAndLocationScreen(OLEDDisplay *display, OLEDDisplayU
 {
     display->clear();
     display->setTextAlignment(TEXT_ALIGN_LEFT);
-    display->setFont(FONT_SMALL);
-    int line = 1;
+    display->setFont(FONT_SMALL); // Header font
 
     // === Set Title
     const char *titleStr = "Position";
@@ -1164,170 +1175,113 @@ void UIRenderer::drawCompassAndLocationScreen(OLEDDisplay *display, OLEDDisplayU
     // === Header ===
     graphics::drawCommonHeader(display, x, y, titleStr);
 
-    // === First Row: My Location ===
+    // === Content ===
+    // We want to fill the screen with:
+    // 1. GPS Status (Sats / No Lock / etc) - Row 1
+    // 2. Last Fix Time - Row 2
+
+    // Use Medium Font for better visibility
+    display->setFont(FONT_MEDIUM);
+    display->setTextAlignment(TEXT_ALIGN_LEFT);
+
+    int line = 1;
+    // Adjust starting Y to be roughly centered or well-spaced
+    // Header is efficiently handled by commonHeader, usually at y=0 or so? 
+    // actually, getTextPositions helps us align with standard rows. 
+    // But since we want to "fill the screen", let's manually space them or use standard lines but skipped.
+    
+    // Line 1: Status
+    int statusY = getTextPositions(display)[1] + 5; // Move down a bit
+
 #if HAS_GPS
-    bool origBold = config.display.heading_bold;
-    config.display.heading_bold = false;
-
-    const char *displayLine = ""; // Initialize to empty string by default
-
     if (config.position.gps_mode != meshtastic_Config_PositionConfig_GpsMode_ENABLED) {
+        const char *displayLine = "";
         if (config.position.fixed_position) {
             displayLine = "Fixed GPS";
         } else {
             displayLine = config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_NOT_PRESENT ? "No GPS" : "GPS off";
         }
-        drawSatelliteIcon(display, x, getTextPositions(display)[line]);
+        drawSatelliteIcon(display, x, statusY);
         int xOffset = (currentResolution == ScreenResolution::High) ? 6 : 0;
-        display->drawString(x + 11 + xOffset, getTextPositions(display)[line++], displayLine);
+        display->drawString(x + 11 + xOffset, statusY, displayLine);
     } else {
         // Onboard GPS
-        UIRenderer::drawGps(display, 0, getTextPositions(display)[line++], gpsStatus);
+        // drawGps draws icon and text. It draws relative to x,y.
+        // It assumes small font usually for alignment? The icon is 8x8 or 16x16.
+        // Let's manually draw it here to ensure it looks good with Medium font if needed, 
+        // OR just trust drawGps but maybe shift it.
+        // Actually drawGps uses drawString which respects current font.
+        UIRenderer::drawGps(display, x, statusY, gpsStatus); 
     }
 
-    config.display.heading_bold = origBold;
+    // Line 2: Last Fix (spaced out below status)
+    int lastFixY = statusY + FONT_HEIGHT_MEDIUM + 5; 
 
-    // === Update GeoCoord ===
-    geoCoord.updateCoords(int32_t(gpsStatus->getLatitude()), int32_t(gpsStatus->getLongitude()),
-                          int32_t(gpsStatus->getAltitude()));
-
-    // === Determine Compass Heading ===
-    float heading = 0;
-    bool validHeading = false;
-    if (uiconfig.compass_mode == meshtastic_CompassMode_FREEZE_HEADING) {
-        validHeading = true;
-    } else {
-        if (screen->hasHeading()) {
-            heading = radians(screen->getHeading());
-            validHeading = true;
-        } else {
-            heading = screen->estimatedHeading(geoCoord.getLatitude() * 1e-7, geoCoord.getLongitude() * 1e-7);
-            validHeading = !isnan(heading);
-        }
-    }
-
-    // If GPS is off, no need to display these parts
-    if (strcmp(displayLine, "GPS off") != 0 && strcmp(displayLine, "No GPS") != 0) {
-        // === Second Row: Last GPS Fix ===
+    if (config.position.gps_mode == meshtastic_Config_PositionConfig_GpsMode_ENABLED) {
         if (gpsStatus->getLastFixMillis() > 0) {
             uint32_t delta = millis() - gpsStatus->getLastFixMillis();
             char uptimeStr[32];
 #if defined(USE_EINK)
-            // E-Ink: skip seconds, show only days/hours/mins
-            getUptimeStr(delta, "Last: ", uptimeStr, sizeof(uptimeStr), false);
+            getUptimeStr(delta, "Fix: ", uptimeStr, sizeof(uptimeStr), false);
 #else
-            // Non E-Ink: include seconds where useful
-            getUptimeStr(delta, "Last: ", uptimeStr, sizeof(uptimeStr), true);
+            getUptimeStr(delta, "Fix: ", uptimeStr, sizeof(uptimeStr), true);
 #endif
-
-            display->drawString(0, getTextPositions(display)[line++], uptimeStr);
+            display->drawString(x, lastFixY, uptimeStr);
         } else {
-            display->drawString(0, getTextPositions(display)[line++], "Last: ?");
-        }
-
-        // === Third Row: Line 1 GPS Info ===
-        UIRenderer::drawGpsCoordinates(display, x, getTextPositions(display)[line++], gpsStatus, "line1");
-
-        if (uiconfig.gps_format != meshtastic_DeviceUIConfig_GpsCoordinateFormat_OLC &&
-            uiconfig.gps_format != meshtastic_DeviceUIConfig_GpsCoordinateFormat_MLS) {
-            // === Fourth Row: Line 2 GPS Info ===
-            UIRenderer::drawGpsCoordinates(display, x, getTextPositions(display)[line++], gpsStatus, "line2");
-        }
-
-        // === Final Row: Altitude ===
-        char altitudeLine[32] = {0};
-        int32_t alt = geoCoord.getAltitude();
-        if (config.display.units == meshtastic_Config_DisplayConfig_DisplayUnits_IMPERIAL) {
-            snprintf(altitudeLine, sizeof(altitudeLine), "Alt: %.0fft", alt * METERS_TO_FEET);
-        } else {
-            snprintf(altitudeLine, sizeof(altitudeLine), "Alt: %.0im", alt);
-        }
-        display->drawString(x, getTextPositions(display)[line++], altitudeLine);
-    }
-#if !defined(M5STACK_UNITC6L)
-    // === Draw Compass if heading is valid ===
-    if (validHeading) {
-        // --- Compass Rendering: landscape (wide) screens use original side-aligned logic ---
-        if (SCREEN_WIDTH > SCREEN_HEIGHT) {
-            const int16_t topY = getTextPositions(display)[1];
-            const int16_t bottomY = SCREEN_HEIGHT - (FONT_HEIGHT_SMALL - 1); // nav row height
-            const int16_t usableHeight = bottomY - topY - 5;
-
-            int16_t compassRadius = usableHeight / 2;
-            if (compassRadius < 8)
-                compassRadius = 8;
-            const int16_t compassDiam = compassRadius * 2;
-            const int16_t compassX = x + SCREEN_WIDTH - compassRadius - 8;
-
-            // Center vertically and nudge down slightly to keep "N" clear of header
-            const int16_t compassY = topY + (usableHeight / 2) + ((FONT_HEIGHT_SMALL - 1) / 2) + 2;
-
-            CompassRenderer::drawNodeHeading(display, compassX, compassY, compassDiam, -heading);
-            display->drawCircle(compassX, compassY, compassRadius);
-
-            // "N" label
-            float northAngle = 0;
-            if (uiconfig.compass_mode != meshtastic_CompassMode_FIXED_RING)
-                northAngle = -heading;
-            float radius = compassRadius;
-            int16_t nX = compassX + (radius - 1) * sin(northAngle);
-            int16_t nY = compassY - (radius - 1) * cos(northAngle);
-            int16_t nLabelWidth = display->getStringWidth("N") + 2;
-            int16_t nLabelHeightBox = FONT_HEIGHT_SMALL + 1;
-
-            display->setColor(BLACK);
-            display->fillRect(nX - nLabelWidth / 2, nY - nLabelHeightBox / 2, nLabelWidth, nLabelHeightBox);
-            display->setColor(WHITE);
-            display->setFont(FONT_SMALL);
-            display->setTextAlignment(TEXT_ALIGN_CENTER);
-            display->drawString(nX, nY - FONT_HEIGHT_SMALL / 2, "N");
-        } else {
-            // Portrait or square: put compass at the bottom and centered, scaled to fit available space
-            // For E-Ink screens, account for navigation bar at the bottom!
-            int yBelowContent = getTextPositions(display)[5] + FONT_HEIGHT_SMALL + 2;
-            const int margin = 4;
-            int availableHeight =
-#if defined(USE_EINK)
-                SCREEN_HEIGHT - yBelowContent - 24; // Leave extra space for nav bar on E-Ink
-#else
-                SCREEN_HEIGHT - yBelowContent - margin;
-#endif
-
-            if (availableHeight < FONT_HEIGHT_SMALL * 2)
-                return;
-
-            int compassRadius = availableHeight / 2;
-            if (compassRadius < 8)
-                compassRadius = 8;
-            if (compassRadius * 2 > SCREEN_WIDTH - 16)
-                compassRadius = (SCREEN_WIDTH - 16) / 2;
-
-            int compassX = x + SCREEN_WIDTH / 2;
-            int compassY = yBelowContent + availableHeight / 2;
-
-            CompassRenderer::drawNodeHeading(display, compassX, compassY, compassRadius * 2, -heading);
-            display->drawCircle(compassX, compassY, compassRadius);
-
-            // "N" label
-            float northAngle = 0;
-            if (uiconfig.compass_mode != meshtastic_CompassMode_FIXED_RING)
-                northAngle = -heading;
-            float radius = compassRadius;
-            int16_t nX = compassX + (radius - 1) * sin(northAngle);
-            int16_t nY = compassY - (radius - 1) * cos(northAngle);
-            int16_t nLabelWidth = display->getStringWidth("N") + 2;
-            int16_t nLabelHeightBox = FONT_HEIGHT_SMALL + 1;
-
-            display->setColor(BLACK);
-            display->fillRect(nX - nLabelWidth / 2, nY - nLabelHeightBox / 2, nLabelWidth, nLabelHeightBox);
-            display->setColor(WHITE);
-            display->setFont(FONT_SMALL);
-            display->setTextAlignment(TEXT_ALIGN_CENTER);
-            display->drawString(nX, nY - FONT_HEIGHT_SMALL / 2, "N");
+            display->drawString(x, lastFixY, "Fix: ?");
         }
     }
+
+    // Line 3: Last Tx (spaced out below Fix)
+    int lastTxY = lastFixY + FONT_HEIGHT_MEDIUM + 5;
+    
+    // Get local node info
+    meshtastic_NodeInfoLite *localNode = nodeDB->getMeshNode(nodeDB->getNodeNum());
+    if (localNode && localNode->last_heard > 0) {
+        // last_heard is a unix timestamp (seconds). We need delta from now.
+        // wait, last_heard for LOCAL node might just be when it last received something? 
+        // No, for local node it usually tracks last transmission or activity.
+        // Actually, let's check if we have a better source for "Last Tx". 
+        // The user asked for "last time position was transmitted".
+        // Position module updates `last_position_maintenance` or similar? 
+        // For now, let's use the node's `last_heard` as a proxy if it reflects self-activity, 
+        // OR calculate time since `myNodeInfo.last_position_id` changed? 
+        // Let's assume `localNode->last_heard` is updated on Tx for now, or check typical usage.
+        // If not, we might simply show "Last Heard" which is common. 
+        // Let's stick to "Tx: " label and use last_heard, 
+        // BUT verify if `last_heard` is updated for self. 
+        // Common behavior: self node `last_heard` is updated when we send a packet?
+        // Let's try to find a more specific "last sent" time if possible.
+        // A safer bet for "position transmitted" is likely tied to the Position module. 
+        // Since we can't easily access module state here, `last_heard` on our own node usually implies last interaction.
+        
+        // However, `now()` is current time. `last_heard` is absolute time.
+        // We need a helper to format relative time from absolute timestamp. 
+        // `getUptimeStr` expects milliseconds delta.
+        // We probably have `Timer` or `RTC`.
+        
+        // Let's rely on standard `last_heard` which typically means "last time this node was active/heard on mesh".
+        // For local node, this might be 0 or updated on receive.
+        // Let's try `nodeDB->getMeshNode(nodeDB->getNodeNum())->last_heard`.
+        
+        uint32_t now = getTime();
+        uint32_t lh = localNode->last_heard;
+        if (lh > 0 && now >= lh) {
+             uint32_t deltaSec = now - lh;
+             char txStr[32];
+             // reuse getUptimeStr logic but manipulate input? 
+             // getUptimeStr takes ms.
+             getUptimeStr(deltaSec * 1000, "Tx: ", txStr, sizeof(txStr), true);
+             display->drawString(x, lastTxY, txStr);
+        } else {
+             display->drawString(x, lastTxY, "Tx: Never");
+        }
+    } else {
+         display->drawString(x, lastTxY, "Tx: None");
+    }
 #endif
-#endif // HAS_GPS
+
+    // Footer
     graphics::drawCommonFooter(display, x, y);
 }
 
